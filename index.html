@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>線上預約系統</title>
+    <style>
+        body { 
+            font-family: '微軟正黑體', Arial, sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            background-color: #f4f4f9; 
+            display: flex; 
+            justify-content: center; 
+            align-items: flex-start; 
+            min-height: 100vh; 
+        }
+        .container { 
+            width: 90%; /* 在小螢幕上使用 90% 寬度 */
+            max-width: 1000px; /* 電腦版最大寬度增加到 1000px */
+            margin: 50px auto; 
+            background: white; 
+            padding: 30px; 
+            border-radius: 8px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1); 
+        }
+        h1 { 
+            color: #007bff; 
+            text-align: center; 
+            border-bottom: 2px solid #eee; 
+            padding-bottom: 15px; 
+            margin-bottom: 30px; 
+        }
+        label { 
+            display: block; 
+            margin-top: 15px; 
+            margin-bottom: 5px; 
+            font-weight: bold; 
+            color: #555; 
+        }
+        input, select, textarea { 
+            width: 100%; 
+            padding: 10px; 
+            margin-bottom: 10px; 
+            border: 1px solid #ccc; 
+            border-radius: 4px; 
+            box-sizing: border-box; 
+        }
+        button { 
+            background-color: #28a745; 
+            color: white; 
+            padding: 12px 20px; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            font-size: 16px; 
+            margin-top: 20px; 
+            transition: background-color 0.3s; 
+        }
+        button:hover { 
+            background-color: #1e7e34; 
+        }
+        
+        /* 系統狀態警告樣式 */
+        .system-alert { 
+            padding: 15px; 
+            margin-bottom: 20px; 
+            border-radius: 4px; 
+            font-weight: bold; 
+            text-align: center; 
+        }
+        .alert-error { 
+            background-color: #f8d7da; 
+            color: #721c24; 
+            border: 1px solid #f5c6cb; 
+        }
+
+        /* 查詢結果和成功訊息樣式 */
+        #status-section, #success-section { 
+            padding: 20px; 
+            border: 1px dashed #007bff; 
+            border-radius: 4px; 
+            margin-top: 20px; 
+        }
+        .result-item { 
+            margin-bottom: 10px; 
+            padding: 5px; 
+            border-bottom: 1px dotted #ccc; 
+        }
+        .result-status { 
+            font-weight: bold; 
+            color: #dc3545; 
+        }
+        /* 員工登入連結已移除，相關樣式不再需要 */
+        /* .link-to-staff { text-align: right; margin-top: 20px; font-size: 0.9em; }
+        .link-to-staff a { color: #007bff; text-decoration: none; }
+        .link-to-staff a:hover { text-decoration: underline; } */
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>線上預約系統</h1>
+        
+        <div id="status-message" class="system-alert" style="display: none;"></div>
+
+        <div id="booking-form">
+            <h2>預約資訊填寫</h2>
+            
+            <label for="date">預約日期</label>
+            <input type="date" id="date" required>
+
+            <label for="time">預約時間</label>
+            <select id="time" required>
+                </select>
+
+            <label for="pax">預約人數 (1~10)</label>
+            <input type="number" id="pax" min="1" max="10" value="1" required>
+
+            <label for="name">您的姓名</label>
+            <input type="text" id="name" required>
+
+            <label for="phone">聯絡電話</label>
+            <input type="tel" id="phone" required>
+            
+            <label for="notes">備註 (選填)</label>
+            <textarea id="notes" rows="3"></textarea>
+
+            <button onclick="submitBooking()">送出預約</button>
+            
+            <hr style="margin-top: 30px;">
+            <button onclick="showSection('status-query')" style="background-color: #6c757d;">查詢預約狀態</button>
+
+            </div>
+
+        <div id="status-query" style="display: none;">
+            <h2>預約狀態查詢</h2>
+            
+            <label for="query-id">輸入預約 ID 或 聯絡電話</label>
+            <input type="text" id="query-input" placeholder="例如: 17595... 或 09xxxxxxxx" required>
+            
+            <button onclick="queryBookingStatus()">查詢</button>
+            
+            <hr style="margin-top: 30px;">
+            <button onclick="showSection('booking-form')" style="background-color: #007bff;">返回預約表單</button>
+        </div>
+        
+        <div id="status-section" style="display: none;">
+            <h2>查詢結果</h2>
+            <div id="query-result-content">
+                </div>
+            
+            <hr>
+            <button onclick="showSection('status-query')" style="background-color: #6c757d;">返回查詢頁面</button>
+        </div>
+
+    </div>
+
+    <script>
+        let bookings = [];
+
+        // --- 輔助功能 ---
+        function generateTimeSlots() {
+            const select = document.getElementById('time');
+            select.innerHTML = ''; 
+            
+            const startTime = 10 * 60; 
+            const endTime = 20 * 60;   
+
+            for (let min = startTime; min <= endTime; min += 30) {
+                const hours = Math.floor(min / 60);
+                const minutes = min % 60;
+                
+                const timeString = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+                
+                const option = document.createElement('option');
+                option.value = timeString;
+                option.textContent = timeString;
+                select.appendChild(option);
+            }
+        }
+
+        function getTodayDateString() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = (now.getMonth() + 1).toString().padStart(2, '0');
+            const day = now.getDate().toString().padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+        
+        // --- 資料處理與儲存 ---
+        
+        function loadBookings() {
+            const storedBookings = localStorage.getItem('localBookingsData');
+            if (storedBookings) {
+                bookings = JSON.parse(storedBookings);
+            }
+        }
+
+        function saveBookings() {
+            localStorage.setItem('localBookingsData', JSON.stringify(bookings));
+        }
+
+        function getSystemConfig() {
+            const config = localStorage.getItem('systemConfig');
+            return config ? JSON.parse(config) : { isBookingStopped: false, reopenValue: 30, reopenUnit: '分鐘' };
+        }
+
+        // --- 頁面邏輯 ---
+        
+        function showSection(sectionId) {
+            document.getElementById('booking-form').style.display = 'none';
+            document.getElementById('status-query').style.display = 'none';
+            document.getElementById('status-section').style.display = 'none';
+            
+            document.getElementById(sectionId).style.display = 'block';
+        }
+
+        function displaySystemStatus() {
+            const config = getSystemConfig();
+            const statusDiv = document.getElementById('status-message');
+
+            if (config.isBookingStopped) {
+                statusDiv.className = 'system-alert alert-error';
+                statusDiv.textContent = `📢 系統暫停預約。預計在 ${config.reopenValue} ${config.reopenUnit} 後重新開放。`;
+                statusDiv.style.display = 'block';
+                document.getElementById('booking-form').style.display = 'none';
+                document.getElementById('status-query').style.display = 'block'; 
+                document.querySelector('#booking-form button').disabled = true; // 禁用送出預約按鈕
+            } else {
+                statusDiv.style.display = 'none';
+                document.querySelector('#booking-form button').disabled = false;
+            }
+        }
+
+        function setMinDate() {
+            document.getElementById('date').min = getTodayDateString();
+            document.getElementById('date').value = getTodayDateString();
+        }
+
+        // --- 預約處理 ---
+
+        function submitBooking() {
+            if (getSystemConfig().isBookingStopped) {
+                alert('系統已暫停預約，請稍後再試。');
+                return;
+            }
+
+            const date = document.getElementById('date').value;
+            const time = document.getElementById('time').value;
+            const pax = parseInt(document.getElementById('pax').value);
+            const name = document.getElementById('name').value;
+            const phone = document.getElementById('phone').value;
+            const notes = document.getElementById('notes').value;
+
+            if (!date || !time || !pax || !name || !phone) {
+                alert('請填寫所有必填欄位！');
+                return;
+            }
+            if (pax < 1 || pax > 10) {
+                alert('預約人數必須在 1 到 10 人之間。');
+                return;
+            }
+
+            const isDuplicate = bookings.some(b => 
+                b.phone === phone && b.date === date && (b.status.includes('等待') || b.status.includes('確認'))
+            );
+
+            if (isDuplicate) {
+                alert('您在該日期已有等待受理或已確認的預約，請勿重複預約！');
+                return;
+            }
+            
+            const newId = parseInt(Date.now().toString() + Math.floor(Math.random() * 100).toString());
+
+            const newBooking = {
+                id: newId,
+                date: date,
+                time: time,
+                pax: pax,
+                name: name,
+                phone: phone,
+                notes: notes,
+                status: '等待受理中', 
+                timestamp: new Date().toISOString()
+            };
+
+            bookings.push(newBooking);
+            saveBookings();
+
+            alert(`預約成功！您的預約 ID 是：${newId}。請妥善保存！`);
+            
+            document.getElementById('booking-form').reset();
+            
+            document.getElementById('query-input').value = newId;
+            showSection('status-query');
+        }
+
+        // --- 查詢處理 ---
+
+        function queryBookingStatus() {
+            const queryInput = document.getElementById('query-input').value.trim();
+            const resultDiv = document.getElementById('query-result-content');
+            resultDiv.innerHTML = '';
+            
+            if (!queryInput) {
+                alert('請輸入預約 ID 或聯絡電話進行查詢！');
+                return;
+            }
+
+            const isIdQuery = !isNaN(parseInt(queryInput)); 
+            
+            const results = bookings.filter(b => 
+                (isIdQuery && b.id.toString() === queryInput) || 
+                (b.phone === queryInput)
+            ).sort((a, b) => new Date(`${b.date} ${b.time}`) - new Date(`${a.date} ${a.time}`)); 
+
+            if (results.length === 0) {
+                resultDiv.innerHTML = '<p style="color: red; font-weight: bold;">查無相關預約記錄。</p>';
+            } else {
+                results.forEach(b => {
+                    const statusClass = b.status.includes('取消') || b.status.includes('完成') ? 'color: #6c757d;' : 'color: #28a745;';
+
+                    const itemHtml = `
+                        <div class="result-item">
+                            <p><strong>預約 ID:</strong> ${b.id}</p>
+                            <p><strong>日期/時間:</strong> ${b.date} ${b.time}</p>
+                            <p><strong>人數:</strong> ${b.pax} 人</p>
+                            <p><strong>姓名:</strong> ${b.name}</p>
+                            <p><strong>電話:</strong> ${b.phone}</p>
+                            <p><strong>備註:</strong> ${b.notes || '-'}</p>
+                            <p><strong>目前狀態:</strong> <span style="${statusClass}" class="result-status">${b.status}</span></p>
+                            <button onclick="cancelBooking(${b.id})" style="background-color: #dc3545; padding: 5px 10px; margin-top: 5px;" ${b.status.includes('取消') || b.status.includes('完成') ? 'disabled' : ''}>
+                                ${b.status.includes('取消') || b.status.includes('完成') ? '無法取消' : '取消此預約'}
+                            </button>
+                        </div>
+                    `;
+                    resultDiv.innerHTML += itemHtml;
+                });
+            }
+
+            showSection('status-section');
+        }
+        
+        function cancelBooking(id) {
+            if (confirm(`確定要取消預約 ID ${id} 嗎？此操作無法復原。`)) {
+                const bookingIndex = bookings.findIndex(b => b.id === id);
+                if (bookingIndex > -1) {
+                    if (bookings[bookingIndex].status.includes('取消') || bookings[bookingIndex].status.includes('完成')) {
+                         alert('該預約已是最終狀態，無法取消。');
+                         return;
+                    }
+                    
+                    bookings[bookingIndex].status = '已取消 (顧客)';
+                    saveBookings();
+                    alert(`預約 ID ${id} 已成功取消。`);
+                    queryBookingStatus(); 
+                }
+            }
+        }
+
+        // --- 初始化 ---
+
+        function init() {
+            generateTimeSlots();
+            setMinDate();
+            loadBookings();
+            displaySystemStatus();
+            
+            showSection('booking-form');
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
