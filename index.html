@@ -222,7 +222,7 @@
 
             if (config.isBookingStopped) {
                 statusDiv.className = 'system-alert alert-error';
-                statusDiv.textContent = `📢 系統暫停預約。預計在 ${config.reopenValue} ${config.reopenUnit} 後重新開放。`;
+                statusDiv.textContent = `📢 系統暫停預約！預計在 ${config.reopenValue} ${config.reopenUnit} 後重新開放。 `;
                 statusDiv.style.display = 'block';
                 document.getElementById('booking-form').style.display = 'none';
                 document.getElementById('status-query').style.display = 'block'; 
@@ -373,4 +373,5 @@
         window.onload = init;
     </script>
 </body>
+
 </html>
