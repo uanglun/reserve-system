@@ -16,8 +16,8 @@
             min-height: 100vh; 
         }
         .container { 
-            width: 90%; /* 在小螢幕上使用 90% 寬度 */
-            max-width: 1000px; /* 電腦版最大寬度增加到 1000px */
+            width: 90%; 
+            max-width: 1000px; 
             margin: 50px auto; 
             background: white; 
             padding: 30px; 
@@ -75,6 +75,13 @@
             border: 1px solid #f5c6cb; 
         }
 
+        /* 時段額滿的樣式 */
+        .time-slot-full {
+            color: red;
+            font-weight: bold;
+            background-color: #fce8e8; 
+        }
+
         /* 查詢結果和成功訊息樣式 */
         #status-section, #success-section { 
             padding: 20px; 
@@ -91,10 +98,6 @@
             font-weight: bold; 
             color: #dc3545; 
         }
-        /* 員工登入連結已移除，相關樣式不再需要 */
-        /* .link-to-staff { text-align: right; margin-top: 20px; font-size: 0.9em; }
-        .link-to-staff a { color: #007bff; text-decoration: none; }
-        .link-to-staff a:hover { text-decoration: underline; } */
     </style>
 </head>
 <body>
@@ -108,7 +111,7 @@
             <h2>預約資訊填寫</h2>
             
             <label for="date">預約日期</label>
-            <input type="date" id="date" required>
+            <input type="date" id="date" required onchange="generateTimeSlots()">
 
             <label for="time">預約時間</label>
             <select id="time" required>
@@ -131,7 +134,7 @@
             <hr style="margin-top: 30px;">
             <button onclick="showSection('status-query')" style="background-color: #6c757d;">查詢預約狀態</button>
 
-            </div>
+        </div>
 
         <div id="status-query" style="display: none;">
             <h2>預約狀態查詢</h2>
@@ -157,27 +160,78 @@
     </div>
 
     <script>
+        const MAX_GROUPS = 15; // *** 最大預約組數限制 (每筆預約算 1 組) ***
         let bookings = [];
+        let blockedSlots = []; // 用於儲存後台封鎖的時段
 
         // --- 輔助功能 ---
         function generateTimeSlots() {
             const select = document.getElementById('time');
             select.innerHTML = ''; 
             
+            const selectedDate = document.getElementById('date').value;
             const startTime = 10 * 60; 
             const endTime = 20 * 60;   
+
+            // 取得當前時段的預約組數
+            const bookingCounts = getBookingCounts(selectedDate);
+            // 取得後台封鎖的時段 (確保是最新資料)
+            blockedSlots = getBlockedSlots(); 
+            
+            let hasAvailableSlot = false;
 
             for (let min = startTime; min <= endTime; min += 30) {
                 const hours = Math.floor(min / 60);
                 const minutes = min % 60;
-                
                 const timeString = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
                 
+                // 此時段已預約的組數
+                const totalBookedGroups = bookingCounts[timeString] || 0;
+                
+                // 檢查是否被後台封鎖
+                const isBlocked = blockedSlots.some(b => b.date === selectedDate && b.time === timeString);
+
+                // 檢查是否額滿或被封鎖
+                if (totalBookedGroups >= MAX_GROUPS || isBlocked) {
+                    const option = document.createElement('option');
+                    option.value = timeString;
+                    // 紅字顯示額滿或封鎖
+                    option.textContent = timeString + (isBlocked ? ' (此時段不開放預約)' : ` (預約已額滿, ${MAX_GROUPS} 組)`);
+                    option.className = 'time-slot-full';
+                    option.disabled = true; // 禁用選項
+                    select.appendChild(option);
+                } else {
+                    const option = document.createElement('option');
+                    option.value = timeString;
+                    // 顯示剩餘組數
+                    option.textContent = `${timeString} (剩餘 ${MAX_GROUPS - totalBookedGroups} 組)`;
+                    select.appendChild(option);
+                    hasAvailableSlot = true;
+                }
+            }
+
+            // 如果沒有可用時段，顯示提示
+            if (!hasAvailableSlot && bookings.length > 0) {
                 const option = document.createElement('option');
-                option.value = timeString;
-                option.textContent = timeString;
+                option.textContent = '此日期所有時段皆已額滿或關閉';
+                option.disabled = true;
                 select.appendChild(option);
             }
+        }
+        
+        /**
+         * 計算指定日期每個時段的預約組數總和 (僅計算 '等待' 和 '確認' 狀態)
+         */
+        function getBookingCounts(dateString) {
+            const counts = {};
+            bookings.forEach(b => {
+                if (b.date === dateString && (b.status === '等待受理中' || b.status === '已確認')) {
+                    const time = b.time;
+                    // 每找到一筆預約，組數 +1
+                    counts[time] = (counts[time] || 0) + 1; 
+                }
+            });
+            return counts;
         }
 
         function getTodayDateString() {
@@ -205,6 +259,12 @@
             const config = localStorage.getItem('systemConfig');
             return config ? JSON.parse(config) : { isBookingStopped: false, reopenValue: 30, reopenUnit: '分鐘' };
         }
+        
+        function getBlockedSlots() {
+            const stored = localStorage.getItem('blockedSlotsData');
+            return stored ? JSON.parse(stored) : [];
+        }
+
 
         // --- 頁面邏輯 ---
         
@@ -222,11 +282,11 @@
 
             if (config.isBookingStopped) {
                 statusDiv.className = 'system-alert alert-error';
-                statusDiv.textContent = `📢 系統暫停預約！預計在 ${config.reopenValue} ${config.reopenUnit} 後重新開放。 `;
+                statusDiv.textContent = `📢 系統暫停預約。預計在 ${config.reopenValue} ${config.reopenUnit} 後重新開放。`;
                 statusDiv.style.display = 'block';
                 document.getElementById('booking-form').style.display = 'none';
                 document.getElementById('status-query').style.display = 'block'; 
-                document.querySelector('#booking-form button').disabled = true; // 禁用送出預約按鈕
+                document.querySelector('#booking-form button').disabled = true;
             } else {
                 statusDiv.style.display = 'none';
                 document.querySelector('#booking-form button').disabled = false;
@@ -234,8 +294,9 @@
         }
 
         function setMinDate() {
-            document.getElementById('date').min = getTodayDateString();
-            document.getElementById('date').value = getTodayDateString();
+            const today = getTodayDateString();
+            document.getElementById('date').min = today;
+            document.getElementById('date').value = today; // 預設為今天
         }
 
         // --- 預約處理 ---
@@ -245,13 +306,25 @@
                 alert('系統已暫停預約，請稍後再試。');
                 return;
             }
+            
+            // 載入最新的封鎖清單，以確保準確性
+            blockedSlots = getBlockedSlots(); 
 
             const date = document.getElementById('date').value;
-            const time = document.getElementById('time').value;
+            const timeSelect = document.getElementById('time');
+            const time = timeSelect.value;
             const pax = parseInt(document.getElementById('pax').value);
             const name = document.getElementById('name').value;
             const phone = document.getElementById('phone').value;
             const notes = document.getElementById('notes').value;
+
+            // 檢查是否選到已額滿或封鎖的時段
+            const isBlocked = blockedSlots.some(b => b.date === date && b.time === time);
+            
+            if (timeSelect.options[timeSelect.selectedIndex].disabled || isBlocked) {
+                alert('您選擇的時段已額滿或不開放，請重新選擇！');
+                return;
+            }
 
             if (!date || !time || !pax || !name || !phone) {
                 alert('請填寫所有必填欄位！');
@@ -259,6 +332,16 @@
             }
             if (pax < 1 || pax > 10) {
                 alert('預約人數必須在 1 到 10 人之間。');
+                return;
+            }
+            
+            // 最終的預約組數限制檢查 (防止頁面剛載入就快速送出)
+            const bookingCounts = getBookingCounts(date);
+            const currentGroups = bookingCounts[time] || 0;
+            
+            // 如果目前的組數 + 1 (新預約) 超過最大組數限制
+            if (currentGroups + 1 > MAX_GROUPS) { 
+                alert(`抱歉，您選擇的時段已額滿。目前已預約 ${currentGroups} 組，最大組數為 ${MAX_GROUPS} 組。`);
                 return;
             }
 
@@ -294,6 +377,7 @@
             
             document.getElementById('query-input').value = newId;
             showSection('status-query');
+            generateTimeSlots(); // 成功後重新整理時段列表
         }
 
         // --- 查詢處理 ---
@@ -313,7 +397,7 @@
             const results = bookings.filter(b => 
                 (isIdQuery && b.id.toString() === queryInput) || 
                 (b.phone === queryInput)
-            ).sort((a, b) => new Date(`${b.date} ${b.time}`) - new Date(`${a.date} ${a.time}`)); 
+            ).sort((a, b) => new Date(`${b.date} ${b.time}`) - new Date(`${a.date} ${a.date}`)); 
 
             if (results.length === 0) {
                 resultDiv.innerHTML = '<p style="color: red; font-weight: bold;">查無相關預約記錄。</p>';
@@ -354,7 +438,8 @@
                     bookings[bookingIndex].status = '已取消 (顧客)';
                     saveBookings();
                     alert(`預約 ID ${id} 已成功取消。`);
-                    queryBookingStatus(); 
+                    queryBookingStatus(); // 重新整理查詢結果
+                    generateTimeSlots(); // 重新整理時段列表，釋放組數
                 }
             }
         }
@@ -362,16 +447,16 @@
         // --- 初始化 ---
 
         function init() {
-            generateTimeSlots();
-            setMinDate();
             loadBookings();
+            setMinDate();
             displaySystemStatus();
-            
+            // 在初始化時載入封鎖清單，確保 generateTimeSlots 獲得最新資料
+            blockedSlots = getBlockedSlots(); 
+            generateTimeSlots(); 
             showSection('booking-form');
         }
 
         window.onload = init;
     </script>
 </body>
-
 </html>
