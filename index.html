@@ -225,7 +225,7 @@
         function getBookingCounts(dateString) {
             const counts = {};
             bookings.forEach(b => {
-                if (b.date === dateString && (b.status === '等待受理中' || b.status === '已確認')) {
+                if (b.date === dateString && (b.status === '等待確認中' || b.status === '已確認')) {
                     const time = b.time;
                     // 每找到一筆預約，組數 +1
                     counts[time] = (counts[time] || 0) + 1; 
@@ -460,5 +460,6 @@
     </script>
 </body>
 </html>
+
 
 
