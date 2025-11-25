@@ -364,7 +364,7 @@
                 name: name,
                 phone: phone,
                 notes: notes,
-                status: '等待受理中', 
+                status: '等待確認中', 
                 timestamp: new Date().toISOString()
             };
 
@@ -435,7 +435,7 @@
                          return;
                     }
                     
-                    bookings[bookingIndex].status = '已取消 (顧客)';
+                    bookings[bookingIndex].status = '顧客已取消';
                     saveBookings();
                     alert(`預約 ID ${id} 已成功取消。`);
                     queryBookingStatus(); // 重新整理查詢結果
@@ -460,4 +460,5 @@
     </script>
 </body>
 </html>
+
 
